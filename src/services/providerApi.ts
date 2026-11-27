@@ -95,8 +95,6 @@ export function parseOrder(value: unknown): OrderDetail {
 // --- chamadas ---------------------------------------------------------------------------------
 
 export const getProfile = async (token: string, signal?: AbortSignal) => parseProfile(await apiRequest('/api/v1/provider/profile', { token, signal }))
-export const saveProfile = async (token: string, input: { categoryIds: string[]; cities: string[] }) =>
-  parseProfile(await apiRequest('/api/v1/provider/profile', { token, method: 'PUT', body: input }))
 export const getCategories = async (token: string, signal?: AbortSignal) => parseCategories(await apiRequest('/api/v1/catalog/categories', { token, signal }))
 export const getSummary = async (token: string, signal?: AbortSignal) => parseSummary(await apiRequest('/api/v1/provider/summary', { token, signal }))
 

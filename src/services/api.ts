@@ -8,8 +8,9 @@ type Options = { token?: string; signal?: AbortSignal; body?: unknown; method?: 
 const campos: Record<string, string> = {
   Value: 'Valor', DeadlineDays: 'Prazo', Description: 'Descrição', Warranty: 'Garantia',
   CategoryIds: 'Categorias', Cities: 'Cidades', Name: 'Nome', Email: 'E-mail', Password: 'Senha',
+  Telefone: 'Telefone', NomeExibicao: 'Nome de exibição', CidadeAtuacao: 'Cidade', Cpf: 'CPF', Cnpj: 'CNPJ', Bio: 'Apresentação',
 }
-const traduzirCampos = (mensagem: string) => mensagem.replace(/\b(Value|DeadlineDays|Description|Warranty|CategoryIds|Cities|Name|Email|Password)\b/g, (nome) => campos[nome] ?? nome)
+const traduzirCampos = (mensagem: string) => mensagem.replace(/\b(Value|DeadlineDays|Description|Warranty|CategoryIds|Cities|Name|Email|Password|Telefone|NomeExibicao|CidadeAtuacao|Cpf|Cnpj|Bio)\b/g, (nome) => campos[nome] ?? nome)
 
 const mensagens: Record<number, string> = {
   400: 'Confira os dados informados.',
@@ -54,17 +55,11 @@ export function createApiClient(baseUrl: string, fetcher: typeof fetch = fetch) 
       if (path === '/api/v1/auth/reset-password' && [400, 401, 403, 422].includes(response.status)) {
         throw new ApiError(response.status, 'Código inválido, expirado ou já utilizado, ou senha fora das regras. Solicite outro código e tente novamente.')
       }
-      if (response.status === 401 && path === '/api/v1/auth/login') {
+      if (response.status === 401 && (path === '/api/v1/auth/login' || path === '/api/v1/auth/login-provider')) {
         const detail = await lerProblema(response)
         throw new ApiError(401, detail === 'Usuário inativo.'
           ? 'Sua conta está inativa. Entre em contato com o suporte.'
           : 'Não foi possível autenticar. Confira o e-mail, a senha e se o e-mail da conta foi confirmado.')
-      }
-      if (response.status === 409 && path === '/api/v1/users/me/complete-registration') {
-        const detail = await lerProblema(response)
-        throw new ApiError(409, detail === 'Cadastro já finalizado.' ? 'Seu cadastro já foi finalizado.'
-          : detail?.startsWith('Já existe um usuário com o CPF') ? 'Este CPF já está em uso por outra conta.'
-          : 'Não foi possível finalizar o cadastro com os dados informados.')
       }
       // As mensagens da API nestes casos são escritas para quem usa o app.
       if ([400, 409, 429, 503].includes(response.status)) {

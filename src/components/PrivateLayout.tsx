@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, Navigate, Outlet, useLocation } from 'react-router-dom'
 import { Icon } from './Icon'
 import { Sidebar } from './Sidebar'
-import { OnboardingModal } from './OnboardingModal'
+import { ActivationModal } from './ActivationModal'
 import { ProfileModal } from './ProfileModal'
 import { ProposalModal } from './ProposalModal'
 import { ProviderContext, type ProviderContextValue } from './providerContext'
@@ -45,6 +45,11 @@ export function PrivateLayout() {
     revision, bump, reloadProfile: profile.retry, notify,
   } : null, [token, session.providerId, me.data, profile.data, categories.data, revision, bump, profile.retry, notify])
 
+  // Conta de contratante (ou prestador legado) sem perfil profissional: a API responde 403 em /provider/profile.
+  const role = me.data?.role
+  const providerRole = role === 'Prestador' || role === 'Cliente'
+  const needsActivation = providerRole && (profile.error?.status === 403 || (!!profile.data && !profile.data.registrationComplete))
+  const needsSpecialty = !needsActivation && !!profile.data && profile.data.registrationComplete && !profile.data.onboardingComplete
   const authFailure = [me.error, profile.error, categories.error].find((error) => error?.status === 401)
   // Sessão recusada pela API: limpa e volta ao login (fora da renderização).
   useEffect(() => { if (authFailure) providerSession.clear() }, [authFailure])
@@ -52,8 +57,9 @@ export function PrivateLayout() {
   const loginRedirect = <Navigate to="/login" replace state={{ from: location.pathname + location.search }} />
   if ((!session.loading && !session.error && !session.providerId) || authFailure) return loginRedirect
 
-  const failure = session.error ? { message: session.error, retry: session.retry } : (me.error ?? profile.error ?? categories.error)
-    ? { message: (me.error ?? profile.error ?? categories.error)!.message, retry: () => { me.retry(); profile.retry(); categories.retry() }, forbidden: [me.error, profile.error].some((e) => e?.status === 403) }
+  const loadError = needsActivation ? undefined : me.error ?? profile.error ?? categories.error
+  const failure = session.error ? { message: session.error, retry: session.retry } : loadError
+    ? { message: loadError.message, retry: () => { me.retry(); profile.retry(); categories.retry() }, forbidden: [me.error, profile.error].some((e) => e?.status === 403) }
     : undefined
 
   const logout = () => providerSession.clear()
@@ -85,15 +91,13 @@ export function PrivateLayout() {
                 <Link className="button button-secondary" to="/login" onClick={logout}>Sair da conta</Link>
               </div>
             </section>
+          ) : needsActivation || needsSpecialty ? (
+            <section className="panel load-error">
+              <h1>Falta pouco para começar</h1>
+              <p>Complete seu perfil de prestador para ver os pedidos compatíveis com você.</p>
+            </section>
           ) : !value ? <p role="status">Carregando sua conta…</p>
-            : !value.profile.onboardingComplete ? (
-              <section className="panel load-error">
-                <h1>Falta pouco para começar</h1>
-                <p>Complete o cadastro para ver os pedidos compatíveis com você.</p>
-              </section>
-            ) : (
-              <ProviderContext.Provider value={value}><Outlet /></ProviderContext.Provider>
-            )}
+            : <ProviderContext.Provider value={value}><Outlet /></ProviderContext.Provider>}
         </main>
       </div>
       {notice && (
@@ -101,11 +105,11 @@ export function PrivateLayout() {
           <button className="icon-button" onClick={() => setNotice('')} aria-label="Dispensar aviso"><Icon name="close" size={17} /></button>
         </div>
       )}
-      {value && !value.profile.onboardingComplete && (
-        <OnboardingModal token={value.token} userId={value.userId} userName={value.userName} profile={value.profile}
-          categories={value.categories} onDone={value.reloadProfile} onLogout={logout} />
+      {token && me.data && (needsActivation || needsSpecialty) && (
+        <ActivationModal token={token} userName={me.data.name} hasCpf={!!me.data.cpf} existingProfile={needsSpecialty}
+          onDone={() => { me.retry(); profile.retry() }} onLogout={logout} />
       )}
-      {value && value.profile.onboardingComplete && (
+      {value && !needsActivation && !needsSpecialty && (
         <ProviderContext.Provider value={value}>
           {modal.current === 'perfil' && <ProfileModal onClose={modal.close} />}
           {modal.current === 'proposta' && modal.order && <ProposalModal key={modal.order} orderId={modal.order} onClose={modal.close} />}

@@ -9,7 +9,7 @@ O escopo, os critérios de aceite e as decisões estão em [`ESCOPO.md`](ESCOPO.
 | Rota | Tela |
 | --- | --- |
 | `/login`, `/cadastro` | Entrada e cadastro livre do prestador |
-| (modal, primeiro acesso) | Cadastro em 2 passos: dados (CPF, endereço, contato) e categorias/cidades de atuação |
+| (modal, primeiro acesso) | Ativação do perfil profissional de quem já tem conta (PF/PJ, cidade, especialidades) |
 | `/` | Início: indicadores e pedidos compatíveis recentes |
 | `/pedidos` | Pedidos abertos, com filtros (categoria, cidade, urgência, texto, só compatíveis) e paginação |
 | `/pedidos/:id` | Detalhe do pedido, galeria de fotos e painel da sua proposta |
@@ -43,7 +43,7 @@ npm run dev
 
 ## Banco de dados
 
-O app depende dos scripts SQL `014` a `017` do backend (`db/scripts`, ou `db/aplicar-prestador.sql` para os três últimos juntos). Sem eles, as rotas do prestador respondem 500.
+O app usa o modelo de fornecedor do backend: tabelas `especialidades`, `fornecedores` e `fornecedor_especialidades` (scripts `014` do backend) e a migração `supabase/migrations/20261109014627_reconcile_fornecedor_prestador.sql`, que reconcilia propostas e compatibilidade com o perfil profissional. Confira o schema antes de aplicar; sem a migração, rotas de pedidos e propostas podem responder 500. A lista de especialidades fica na tabela `especialidades`.
 
 ## Deploy
 

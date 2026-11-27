@@ -40,7 +40,10 @@ const { readModal, readOrder, searchWithModal, modalLink } = await import('../sr
 const { parseFeed, parseProposalPage, parseProfile, parseSummary, parseOrder, isEditable, queryString } = await import('../src/services/providerApi.ts')
 const { Sidebar } = await import('../src/components/Sidebar.tsx')
 const { OrderCard } = await import('../src/components/OrderCard.tsx')
-const { ActuationForm } = await import('../src/components/ActuationForm.tsx')
+const { ProfessionalForm } = await import('../src/components/ProfessionalForm.tsx')
+const { isValidCpf, isValidCnpj, maskCnpj, isValidPhone } = await import('../src/services/registrationForm.ts')
+const { buildProfessional, emptyProfessional } = await import('../src/services/professionalForm.ts')
+const { parseProfessional, parseSpecialties } = await import('../src/services/professionalApi.ts')
 const { StatusBadge, Pager, EmptyState } = await import('../src/components/ui.tsx')
 const { Login } = await import('../src/pages/Login/index.tsx')
 const { Cadastro } = await import('../src/pages/Cadastro/index.tsx')
@@ -118,7 +121,7 @@ test('proposal validation mirrors the API rules and builds the payload', () => {
 
 test('login only returns to known screens with known parameters', () => {
   const id = randomUUID()
-  for (const ok of ['/', '/pedidos', `/pedidos/${id}`, '/propostas', '/propostas?status=Chosen&page=2', '/pedidos?category=eletrica&city=Quixadá&compatible=true',
+  for (const ok of ['/', '/pedidos', `/pedidos/${id}`, '/propostas', '/propostas?status=Chosen&page=2', '/pedidos?category=eletrica&city=Quixadá&compatible=true', '/pedidos?category=impermeabilizacao_x',
     `/pedidos/${id}?modal=proposta&pedido=${id}`, '/?modal=perfil']) assert.equal(safeReturnPath(ok), ok)
   for (const bad of [undefined, 7, 'https://evil.example', '//evil.example', '/login', '/pedidos/abc', '/propostas?status=Hacked', '/pedidos?redirect=//evil',
     '/pedidos?city=<script>', '/propostas#x', '/?modal=desconhecido', '/pedidos?a=1?b=2']) assert.equal(safeReturnPath(bad), '/')
@@ -198,17 +201,58 @@ test('order cards show compatibility, sent proposals and never a cover that is n
   assert.match(router(React.createElement(OrderCard, { order: { ...base, proposalsCount: 1 } })), /1 proposta(?!s)/)
 })
 
-test('actuation form lists categories as checkboxes, shows cities and explains compatibility', () => {
-  const categories = [{ id: randomUUID(), slug: 'eletrica', name: 'Elétrica' }, { id: randomUUID(), slug: 'pintura', name: 'Pintura' }]
-  const render = (props) => renderToStaticMarkup(React.createElement(ActuationForm, { id: 'f', categories, initialIds: [categories[0].id], initialCities: ['Fortaleza'], disabled: false, onSubmit() {}, ...props }))
+const specialties = [{ codigo: 'eletrica', nome: 'Elétrica' }, { codigo: 'pintura', nome: 'Pintura' }]
+
+test('professional form lists specialties as checkboxes and adapts to the mode', () => {
+  const render = (props) => renderToStaticMarkup(React.createElement(ProfessionalForm, { id: 'f', mode: 'signup', specialties, disabled: false, onSubmit() {}, ...props }))
   const html = render({})
   assert.equal((html.match(/type="checkbox"/g) ?? []).length, 2)
-  assert.match(html, /checked=""[^>]*\/><span>Elétrica/)
-  assert.match(html, /Fortaleza/)
-  assert.match(html, /aria-label="Remover Fortaleza"/)
-  assert.match(html, /categoria e a cidade dele batem/)
+  assert.match(html, /<span>Elétrica/)
+  assert.match(html, /name="cpf"/)
+  assert.match(html, /Raio de atendimento/)
+  assert.doesNotMatch(render({ needsCpf: false, mode: 'activate' }), /name="cpf"/)
   assert.match(render({ disabled: true }), /<fieldset disabled=""/)
-  assert.match(render({ error: 'Escolha apenas categorias disponíveis no catálogo.' }), /role="alert"[^>]*>Escolha apenas/)
+  assert.match(render({ error: 'CPF inválido.' }), /role="alert"[^>]*>CPF inválido/)
+  const edit = render({ mode: 'edit', initial: { ...emptyProfessional('Pedro'), cpf: '52998224725', especialidades: ['eletrica'] } })
+  assert.doesNotMatch(edit, /name="cpf"/)
+  assert.match(edit, /529\.982\.247-25/)
+})
+
+test('documents and phones are validated with check digits', () => {
+  assert.equal(isValidCpf('529.982.247-25'), true)
+  assert.equal(isValidCpf('111.111.111-11'), false)
+  assert.equal(isValidCpf('529.982.247-24'), false)
+  assert.equal(isValidCnpj('11.222.333/0001-81'), true)
+  assert.equal(isValidCnpj('11.222.333/0001-80'), false)
+  assert.equal(maskCnpj('11222333000181'), '11.222.333/0001-81')
+  assert.equal(isValidPhone('(85) 99999-9999'), true)
+  assert.equal(isValidPhone('(85) 3999-9999'), true)
+  assert.equal(isValidPhone('(85) 89999-9999'), false)
+})
+
+test('professional payloads follow the API contract for each mode', () => {
+  const base = { ...emptyProfessional('Pedro Prestador'), cpf: '52998224725', telefone: '85999999999', cidadeAtuacao: ' Fortaleza ', ufAtuacao: 'ce', especialidades: ['eletrica'] }
+  const pf = buildProfessional(base, 'signup')
+  assert.deepEqual(pf.activation, { name: 'Pedro Prestador', nomeExibicao: 'Pedro Prestador', telefone: '85999999999', cidadeAtuacao: 'Fortaleza', ufAtuacao: 'CE',
+    raioAtendimentoKm: 20, especialidades: ['eletrica'], tipoPessoa: 'PF', cpf: '52998224725' })
+  assert.equal(buildProfessional(base, 'activate', false).activation.cpf, undefined)
+  const pj = buildProfessional({ ...base, tipoPessoa: 'PJ', cnpj: '11222333000181', cpf: '' }, 'signup')
+  assert.equal(pj.activation.cnpj, '11222333000181')
+  assert.equal(pj.activation.cpf, undefined)
+  assert.equal(buildProfessional(base, 'edit').activation, null)
+  assert.match(buildProfessional({ ...base, cpf: '1' }, 'signup').error, /CPF/)
+  assert.match(buildProfessional({ ...base, especialidades: [] }, 'signup').error, /especialidade/)
+  assert.match(buildProfessional({ ...base, raio: '500' }, 'signup').error, /raio/)
+  assert.match(buildProfessional({ ...base, ufAtuacao: '' }, 'signup').error, /UF/)
+})
+
+test('professional API payloads are validated', () => {
+  assert.equal(parseSpecialties(specialties).length, 2)
+  assert.throws(() => parseSpecialties([{ codigo: 1 }]), ApiError)
+  const profile = { idUsuario: randomUUID(), tipoPessoa: 'PF', name: 'P', email: 'p@x.com', telefone: '85999999999', nomeExibicao: 'P', cnpj: null, bio: null,
+    cidadeAtuacao: 'Fortaleza', ufAtuacao: 'CE', raioAtendimentoKm: 20, registroProfissional: null, especialidades: ['eletrica'] }
+  assert.equal(parseProfessional(profile).cidadeAtuacao, 'Fortaleza')
+  assert.throws(() => parseProfessional({ ...profile, tipoPessoa: 'XX' }), ApiError)
 })
 
 test('status badges, pager and empty state render accessibly', () => {
@@ -230,6 +274,6 @@ test('public pages speak to providers', () => {
   assert.match(login, /href="\/cadastro"/)
   const cadastro = router(React.createElement(Cadastro), '/cadastro')
   assert.match(cadastro, /conta de prestador/)
-  assert.match(cadastro, /Criar conta/)
+  assert.match(cadastro, /Carregando/)
   assert.match(router(React.createElement(NotFound)), /Página não encontrada/)
 })

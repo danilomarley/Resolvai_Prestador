@@ -1,38 +1,30 @@
-import { FormEvent, useState } from "react";
-import { Link, useNavigate } from "react-router-dom"; 
-import "../../styles/login.css"; 
-import { Icon } from "../../components/Icon"; 
-import { registerProvider } from '../../services/userApi';
+import { useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import "../../styles/login.css";
+import { ProfessionalForm, type ProfessionalSubmit } from "../../components/ProfessionalForm";
+import { getSpecialties, registerProvider } from '../../services/professionalApi';
+import { useApi } from '../../services/useApi';
 
 export function Cadastro() {
   const navigate = useNavigate();
-  
-  const [name, setName] = useState("");
+  const specialties = useApi('specialties', (signal) => getSpecialties(signal));
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
-  
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  async function handleRegister(event: FormEvent) {
-    event.preventDefault();
-    setError(""); 
-
-    if (password !== confirmPassword) {
-      setError("As senhas não coincidem. Verifique e tente novamente.");
-      return;
-    }
-
+  async function handleRegister({ activation }: ProfessionalSubmit) {
+    setError("");
+    if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return setError("Informe um e-mail válido.");
+    if (password.length < 8) return setError("A senha deve ter de 8 a 128 caracteres.");
+    if (password !== confirmPassword) return setError("As senhas não coincidem. Verifique e tente novamente.");
+    if (!activation) return;
     try {
       setLoading(true);
-      
-      // A API é responsável pela criação e autenticação da conta.
-      await registerProvider(name, email, password);
-
-      // Se o registo for um sucesso, redireciona o utilizador para fazer o login
-      navigate("/login");
-      
+      await registerProvider({ ...activation, email: email.trim(), password });
+      navigate("/login", { state: { registered: true, email: email.trim() } });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Ocorreu um erro ao criar a conta.');
     } finally {
@@ -42,7 +34,7 @@ export function Cadastro() {
 
   return (
     <main className="login-container">
-      <div className="login-card">
+      <div className="login-card login-card-wide">
         <header className="login-header">
           <div className="logo-container">
             <div className="logo-icon">R</div>
@@ -51,91 +43,32 @@ export function Cadastro() {
           <p>Crie sua conta de prestador e comece a receber pedidos.</p>
         </header>
 
-        <form onSubmit={handleRegister} className="login-form">
-          {/* Mensagem de Erro */}
-          {error && (
-            <div style={{ color: "var(--color-danger)", fontSize: "0.875rem", textAlign: "center", backgroundColor: "var(--color-warning-soft)", padding: "0.5rem", borderRadius: "8px" }}>
-              {error}
-            </div>
-          )}
-
-          <div className="input-group">
-            <label htmlFor="name">Nome completo</label>
-            <div className="input-wrapper">
-              <Icon name="user" size={18} className="input-icon" />
-              <input 
-                type="text" 
-                id="name" 
-                maxLength={200}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Seu nome" 
-                required 
-              />
-            </div>
+        {specialties.error ? (
+          <div role="alert" className="form-error">
+            {specialties.error.message} <button type="button" className="text-button" onClick={specialties.retry}>Tentar novamente</button>
           </div>
-
-          <div className="input-group">
-            <label htmlFor="email">E-mail</label>
-            <div className="input-wrapper">
-              <Icon name="user" size={18} className="input-icon" />
-              <input 
-                type="email" 
-                id="email" 
-                maxLength={320}
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="seu@email.com" 
-                required 
-              />
-            </div>
-          </div>
-
-          <div className="input-group">
-            <label htmlFor="password">Senha</label>
-            <div className="input-wrapper">
-              <Icon name="shield" size={18} className="input-icon" />
-              <input 
-                type="password" 
-                id="password" 
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Crie uma senha forte" 
-                required 
-                minLength={8}
-                maxLength={128}
-              />
-            </div>
-          </div>
-
-          <div className="input-group">
-            <label htmlFor="confirmPassword">Confirmar senha</label>
-            <div className="input-wrapper">
-              <Icon name="shield" size={18} className="input-icon" />
-              <input 
-                type="password" 
-                id="confirmPassword" 
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Repita a senha" 
-                required 
-                minLength={8}
-                maxLength={128}
-              />
-            </div>
-          </div>
-
-          <button type="submit" className="btn-primary" disabled={loading}>
-            {loading ? "A criar conta..." : "Criar conta"}
-          </button>
-        </form>
+        ) : !specialties.data ? <p role="status">Carregando…</p> : (
+          <>
+            <ProfessionalForm id="cadastro" mode="signup" specialties={specialties.data} disabled={loading} error={error}
+              onSubmit={handleRegister}
+              before={<>
+                <label>E-mail<input type="email" name="email" maxLength={320} autoComplete="email" value={email}
+                  onChange={(e) => setEmail(e.target.value)} placeholder="seu@email.com" required /></label>
+                <label>Senha<input type="password" name="password" minLength={8} maxLength={128} autoComplete="new-password" value={password}
+                  onChange={(e) => setPassword(e.target.value)} placeholder="Crie uma senha forte" required /></label>
+                <label>Confirmar senha<input type="password" name="confirmPassword" minLength={8} maxLength={128} autoComplete="new-password"
+                  value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} placeholder="Repita a senha" required /></label>
+              </>} />
+            <button type="submit" form="cadastro" className="btn-primary" disabled={loading} style={{ marginTop: "1rem" }}>
+              {loading ? "Criando conta…" : "Criar conta"}
+            </button>
+          </>
+        )}
 
         <div className="form-actions" style={{ justifyContent: "center", marginTop: "1.5rem" }}>
           <span style={{ fontSize: "0.875rem", color: "var(--color-muted)" }}>
             Já tem uma conta?{" "}
-            <Link to="/login" className="forgot-password">
-              Faça login
-            </Link>
+            <Link to="/login" className="forgot-password">Faça login</Link>
           </span>
         </div>
       </div>

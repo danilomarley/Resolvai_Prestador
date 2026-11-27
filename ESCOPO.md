@@ -6,6 +6,14 @@ Este documento diz **o que construir** e **como saber que está pronto**. Cada �
 
 > **Situação:** a fase 1 (E0 a E6) está implementada neste repositório, sobre o backend [Resolvai_Backend_Node](https://github.com/danilomarley/Resolvai_Backend_Node) (rotas em `docs/PRESTADOR.md` de lá). A fase 2 segue bloqueada pelas definições da seção 6. As decisões D1 a D6 foram tomadas (seção [Decisões](#decisões)); onde elas mudaram um critério de aceite, o texto abaixo já está ajustado.
 
+> **Atualização de contrato (backend `main`):** a equipe do backend entregou o cadastro profissional por conta própria, e este app foi adaptado a ele. Valem as regras abaixo; onde o texto dos épicos divergir (cadastro em 2 passos, CEP/endereço, categorias e várias cidades), prevalece esta nota.
+> - **Cadastro (`/cadastro`)** é um único formulário: nome, e-mail, senha, **PF (CPF) ou PJ (CNPJ)**, nome de exibição, telefone, **uma cidade + UF de atuação**, raio de atendimento, apresentação e registro profissional (opcionais) e **especialidades** (lista pública `GET /api/v1/especialidades`). Envia `POST /api/v1/auth/register-provider`.
+> - **Entrada** por `POST /api/v1/auth/login-provider`, que aceita `Prestador` e `Cliente`; qualquer outro papel é recusado (403).
+> - **Ativação:** quem já tem conta de contratante (ou prestador legado sem perfil) vê um modal não dispensável e envia `POST /api/v1/fornecedores/me/complete-registration`. Se a conta já tem CPF, o campo não é pedido.
+> - **Perfil:** `GET/PATCH /api/v1/fornecedores/me`. Documento e tipo de pessoa não mudam. Compatibilidade do feed = especialidade do prestador igual à categoria do pedido **e** cidade de atuação contida na localização do pedido.
+> - **Propostas:** pedido não compatível, próprio ou fechado responde 404 ao criar proposta; o app mostra "Fora da sua área" em vez do botão.
+> - **Catálogo (D6):** as categorias vêm da tabela `especialidades` do backend (scripts `014` e a migração `20261109014627_reconcile_fornecedor_prestador.sql`), não mais de um script deste projeto.
+
 ## Sumário
 
 1. [Fontes e requisitos de origem](#1-fontes-e-requisitos-de-origem)
@@ -343,6 +351,6 @@ Um épico só está pronto quando **todos** os itens valem:
 | D3 — Plataforma | **Só web responsivo.** |
 | D4 — Compatibilidade do feed | Pedido **compatível** = a categoria do pedido está entre as do prestador **e** a cidade do pedido está entre as dele (sem diferenciar acentos e maiúsculas). Pedidos não compatíveis continuam visíveis, sem o selo. |
 | D5 — Campos extras da proposta | Fase 1 usa o que o banco já tem: **valor, prazo em dias, descrição e garantia** (obrigatória). Materiais incluídos entram na descrição; "data de início" e "tipo de garantia" ficam para uma etapa futura, com migração. |
-| D6 — Categorias | Catálogo fixo servido pela API (`GET /api/v1/catalog/categories`), com a **primeira lista em SQL** (`db/scripts/015_create_categorias_servico.sql` no backend), editável direto na tabela. |
+| D6 — Categorias | As categorias são as **especialidades** ativas do backend (`GET /api/v1/especialidades` e `GET /api/v1/catalog/categories`), semeadas pelo script `014` do backend e editáveis direto na tabela `especialidades`. |
 
 Novas decisões entram na tabela acima, e os critérios dos épicos afetados são ajustados.

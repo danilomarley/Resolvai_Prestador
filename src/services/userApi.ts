@@ -24,11 +24,15 @@ export function parseLogin(value: unknown): LoginDto {
   return value as LoginDto
 }
 
-export const login = async (email: string, password: string) =>
-  parseLogin(await apiRequest('/api/v1/auth/login', { method: 'POST', body: { email, password } }))
+export type ProviderLoginDto = LoginDto & { providerProfileStatus: 'pending' | 'active' }
 
-/** Cadastro público do prestador: a conta nasce com o papel Prestador. */
-export const registerProvider = async (name: string, email: string, password: string) =>
-  parseUser(await apiRequest('/api/v1/auth/register-provider', { method: 'POST', body: { name, email, password } }))
+/** Entrada do app do prestador: aceita Prestador e também Cliente (que pode ativar o perfil profissional). */
+export const loginProvider = async (email: string, password: string): Promise<ProviderLoginDto> => {
+  const result = await apiRequest('/api/v1/auth/login-provider', { method: 'POST', body: { email, password } })
+  const login = parseLogin(result)
+  const status = (result as Record<string, unknown>).providerProfileStatus
+  if (status !== 'pending' && status !== 'active') throw invalid()
+  return { ...login, providerProfileStatus: status }
+}
 
 export const getCurrentUser = async (token: string, signal?: AbortSignal) => parseUser(await apiRequest('/api/v1/users/me', { token, signal }))

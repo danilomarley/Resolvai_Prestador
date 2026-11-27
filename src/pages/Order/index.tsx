@@ -54,6 +54,12 @@ function ProposalPanel({ order, here }: { order: OrderDetail; here: { pathname: 
           {editable && <Link className="button button-secondary" {...open}>Editar proposta</Link>}
           <Link className="text-button" to="/propostas">Ver em Minhas propostas</Link>
         </>
+      ) : order.open && !order.compatible ? (
+        <>
+          <h2>Fora da sua área</h2>
+          <p className="muted">Este pedido não é de uma das suas especialidades ou da sua cidade de atuação, por isso não dá para enviar proposta. Ajuste seu perfil se atende esta região ou serviço.</p>
+          <Link className="button button-secondary" {...modalLink(here.pathname, here.search, 'perfil')}>Editar meu perfil</Link>
+        </>
       ) : order.open ? (
         <>
           <h2>Interessou?</h2>

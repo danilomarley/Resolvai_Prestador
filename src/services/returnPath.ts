@@ -8,7 +8,7 @@ const queryRules: Record<string, (value: string) => boolean> = {
   page: (value) => /^\d{1,4}$/.test(value),
   modal: (value) => ['perfil', 'proposta'].includes(value),
   pedido: (value) => new RegExp(`^${uuid}$`, 'i').test(value),
-  category: (value) => /^[a-z0-9-]{1,60}$/.test(value),
+  category: (value) => /^[a-z0-9_-]{1,60}$/.test(value),
   city: (value) => livre.test(value),
   urgency: (value) => livre.test(value),
   q: (value) => livre.test(value),

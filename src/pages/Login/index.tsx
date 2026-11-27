@@ -3,7 +3,7 @@ import { Link, useLocation, useNavigate } from "react-router-dom";
 import "../../styles/login.css"; 
 import { Icon } from "../../components/Icon"; 
 import { providerSession } from '../../services/session';
-import { login } from '../../services/userApi';
+import { loginProvider } from '../../services/userApi';
 import { authApi } from '../../services/authApi';
 import { safeReturnPath } from '../../services/returnPath';
 
@@ -15,7 +15,8 @@ export function Login() {
   const [view, setView] = useState<'login' | 'verify-email' | 'reset-password' | 'success'>('login');
 
   // Estados dos inputs
-  const [email, setEmail] = useState("");
+  const registered = Boolean(location.state?.registered);
+  const [email, setEmail] = useState<string>(typeof location.state?.email === 'string' ? location.state.email : "");
   const [password, setPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -30,12 +31,8 @@ export function Login() {
     setError("");
     try {
       setLoading(true);
-      const result = await login(email, password);
-      // Só prestadores usam este app; contratantes entram pelo portal do contratante.
-      if (result.user.role !== 'Prestador') {
-        setError('Esta conta não é de prestador. Use o portal do contratante ou crie uma conta de prestador.');
-        return;
-      }
+      // Prestadores e contratantes (que ainda ativam o perfil profissional) entram aqui; a API recusa os demais.
+      const result = await loginProvider(email, password);
       providerSession.save(result);
       navigate(safeReturnPath(location.state?.from), { replace: true });
     } catch (err: unknown) {
@@ -94,6 +91,12 @@ export function Login() {
           {view === 'verify-email' && <p>Informe seu e-mail para recuperar a senha.</p>}
           {view === 'reset-password' && <p>Se houver uma conta para este e-mail, você receberá um código de recuperação. Informe o código e defina sua nova senha.</p>}
         </header>
+
+        {registered && view === 'login' && !error && (
+          <div role="status" style={{ color: "var(--color-success)", fontSize: "0.875rem", textAlign: "center", marginBottom: "1rem" }}>
+            Conta criada! Se o Supabase exigir confirmação, confirme o e-mail e entre com sua senha.
+          </div>
+        )}
 
         {/* Mensagem de Erro Global */}
         {error && (
